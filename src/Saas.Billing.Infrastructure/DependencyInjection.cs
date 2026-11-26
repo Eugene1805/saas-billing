@@ -23,7 +23,23 @@ public static class DependencyInjection
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        var jwtSection = configuration.GetSection(JwtOptions.SectionName);
+        if (!string.IsNullOrWhiteSpace(jwtSection["SigningKey"]))
+        {
+            throw new InvalidOperationException(
+                "IDENTITY-SEC-01: La configuración heredada Jwt:SigningKey (HS256) ya no es admitida. Configura Jwt:PublicKeyPem o Jwt:PublicKeyPemPath.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(jwtSection["PrivateKeyPem"]) ||
+            !string.IsNullOrWhiteSpace(jwtSection["PrivateKeyPemPath"]))
+        {
+            throw new InvalidOperationException(
+                "IDENTITY-SEC-01: saas-billing es un servicio consumidor y no debe recibir Jwt:PrivateKeyPem ni Jwt:PrivateKeyPemPath.");
+        }
+
+        services.Configure<JwtOptions>(jwtSection);
+        var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
+        services.AddSingleton(JwtPublicKeyMaterial.Create(jwtOptions));
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.SectionName));
         services.Configure<AccessControlOptions>(configuration.GetSection(AccessControlOptions.SectionName));
         services.Configure<ClinicalOptions>(configuration.GetSection(ClinicalOptions.SectionName));
