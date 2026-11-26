@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Testcontainers.PostgreSql;
@@ -28,7 +29,15 @@ public sealed class MultiPostgresFixture : IAsyncLifetime
     public static readonly Guid EncBId = Guid.Parse("40000000-0000-0000-0000-000000000b01");
     public static readonly Guid EncCId = Guid.Parse("40000000-0000-0000-0000-000000000c01");
 
-    public const string JwtSigningKey = "BillingIntegrationJwtSigningKey_AtLeast32Bytes!";
+    public static readonly string JwtPrivateKeyPem;
+    public static readonly string JwtPublicKeyPem;
+
+    static MultiPostgresFixture()
+    {
+        using var rsa = RSA.Create(2048);
+        JwtPrivateKeyPem = rsa.ExportPkcs8PrivateKeyPem();
+        JwtPublicKeyPem = rsa.ExportSubjectPublicKeyInfoPem();
+    }
 
     private readonly List<PostgreSqlContainer> _containers = [];
 
@@ -69,7 +78,7 @@ public sealed class MultiPostgresFixture : IAsyncLifetime
                 [$"TenantDatabases:Connections:{ClinicBId}"] = TenantBDbConnectionString,
                 ["Jwt:Issuer"] = "saas-identity",
                 ["Jwt:Audience"] = "vital-saas",
-                ["Jwt:SigningKey"] = JwtSigningKey,
+                ["Jwt:PublicKeyPem"] = JwtPublicKeyPem,
                 ["Platform:Mode"] = "Local",
                 ["AccessControl:Mode"] = "Local",
                 ["Clinical:Mode"] = "Local",

@@ -11,9 +11,9 @@ src/
   Saas.Billing.Infrastructure/  # EF Core 10 + Npgsql multitenant (esquema `billing`), resolución CNPG por tenant, JWT Bearer y adaptadores locales
   Saas.Billing.Api/             # Minimal APIs REST v1, manejo 503 de BD por tenant, OpenAPI (`/openapi/v1.json`), Scalar (`/scalar/v1`) y probes K8s (`/health/live`, `/health/ready`)
 tests/
-  Saas.Billing.UnitTests/       # Pruebas unitarias xUnit de dominio, reloj GMT-6, políticas, casos de uso y resolución CNPG (14 pruebas)
-  Saas.Billing.IntegrationTests/# Pruebas multi-PostgreSQL 17 con Testcontainers / BDs reales y aislamiento físico entre clínicas
-  postman/                      # Colección Newman/Postman E2E (36 requests) + plantilla de entorno local
+  Saas.Billing.UnitTests/       # Pruebas unitarias xUnit de dominio, reloj GMT-6, políticas, casos de uso, resolución CNPG y RS256 (17 pruebas)
+  Saas.Billing.IntegrationTests/# Pruebas multi-PostgreSQL 17 con Testcontainers / BDs reales, aislamiento físico entre clínicas y contrato IDENTITY-SEC-01
+  postman/                      # Colección Newman/Postman E2E (36 requests), generador RS256 local y plantilla de entorno local
 
 ## Aislamiento por clínica (ADR-0002 Alternativa B)
 
@@ -26,7 +26,7 @@ Cada clínica opera contra su propia instancia PostgreSQL 17 (`vital_billing_<cl
 
 ```bash
 cp .env.example .env
-# Define contraseñas locales y JWT_SIGNING_KEY (misma clave que saas-identity) en .env
+# Define contraseñas locales y JWT_PUBLIC_KEY_PEM (clave publica RSA de saas-identity) en .env
 docker compose up -d --build
 ```
 
@@ -58,11 +58,11 @@ Servicios locales expuestos únicamente en loopback (`127.0.0.1`):
   ```bash
   dotnet test tests/Saas.Billing.IntegrationTests/Saas.Billing.IntegrationTests.csproj -c Release
   ```
-- **Colección Postman / Newman contra el stack local (la colección exige pasar `--env-var "jwtSigningKey=..."` real):**
+- **Colección Postman / Newman contra el stack local (requiere entorno con tokens RS256 válidos según `IDENTITY-SEC-01`):**
   ```bash
+  node tests/postman/mint-rs256-tokens.mjs --private-key ../jwt-private.pem --base-url http://billing-api:8080 --out tests/postman/.tmp-billing-env.json
   docker run --rm --network saas-billing_default -v "${PWD}/tests/postman:/etc/newman:ro" postman/newman:alpine \
     run /etc/newman/Vital.Billing.postman_collection.json \
-    --env-var "baseUrl=http://billing-api:8080" \
-    --env-var "jwtSigningKey=TU_CLAVE_JWT_DE_ENV"
+    -e /etc/newman/.tmp-billing-env.json
   ```
 - **GitHub Actions (`.github/workflows/ci.yml`):** `build-and-test` restaura, compila, ejecuta xUnit e IntegrationTests multi-PostgreSQL (.NET 10); `docker-build` levanta 2 instancias `postgres:17-alpine` con secretos efímeros y el contenedor endurecido (`--cap-drop=ALL`, `--security-opt=no-new-privileges:true`), valida `/health/live`, `/health/ready`, `/health`, `/openapi/v1.json`, Newman (`36/36`) y verifica aislamiento SQL (`VALLE_SHEETS=0`). En `main` publica `ghcr.io/eugene1805/saas-billing:<sha>`.
