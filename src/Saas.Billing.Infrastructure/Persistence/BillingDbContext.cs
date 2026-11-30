@@ -12,6 +12,7 @@ public sealed class BillingDbContext(DbContextOptions<BillingDbContext> options)
     public DbSet<SpecialistCut> SpecialistCuts => Set<SpecialistCut>();
     public DbSet<SpecialistCutEvent> SpecialistCutEvents => Set<SpecialistCutEvent>();
     public DbSet<BillingAdjustment> BillingAdjustments => Set<BillingAdjustment>();
+    public DbSet<TenantMetadataRow> TenantMetadata => Set<TenantMetadataRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

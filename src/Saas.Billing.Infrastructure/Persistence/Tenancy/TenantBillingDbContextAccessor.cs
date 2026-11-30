@@ -21,7 +21,7 @@ internal sealed class TenantBillingDbContextAccessor(
                 return existing;
             }
 
-            await databaseMigrator.EnsureMigratedAsync(tenantId, cancellationToken);
+            await databaseMigrator.VerifyBoundTenantAsync(tenantId, cancellationToken);
             var created = dbContextFactory.CreateDbContext(tenantId);
             _contexts[tenantId] = created;
             return created;
