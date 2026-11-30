@@ -5,24 +5,6 @@ using Saas.Billing.Infrastructure.Persistence;
 
 namespace Saas.Billing.Infrastructure.Directory;
 
-public sealed class DirectoryOptions
-{
-    public const string SectionName = "Directory";
-
-    public string Mode { get; init; } = "Local";
-    public bool SimulateUnavailable { get; init; }
-    public List<SpecialistBillingSeedEntry> Specialists { get; init; } = [];
-}
-
-public sealed class SpecialistBillingSeedEntry
-{
-    public Guid AccountId { get; init; }
-    public Guid TenantId { get; init; }
-    public string FullName { get; init; } = string.Empty;
-    public string Specialty { get; init; } = string.Empty;
-    public bool Active { get; init; } = true;
-}
-
 internal sealed class LocalBillingDirectoryAdapter(
     IOptions<DirectoryOptions> optionsAccessor) : IBillingDirectoryPort
 {

@@ -1,5 +1,7 @@
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Saas.Billing.Application.Ports;
 using Saas.Billing.Application.UseCases.Adjustments;
 using Saas.Billing.Application.UseCases.ChargeSheets;
@@ -14,6 +16,7 @@ using Saas.Billing.Infrastructure.Persistence.Repositories;
 using Saas.Billing.Infrastructure.Persistence.Tenancy;
 using Saas.Billing.Infrastructure.Platform;
 using Saas.Billing.Infrastructure.Security;
+using Saas.Contracts.IdentityDirectory.V1;
 
 namespace Saas.Billing.Infrastructure;
 
@@ -43,9 +46,12 @@ public static class DependencyInjection
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.SectionName));
         services.Configure<AccessControlOptions>(configuration.GetSection(AccessControlOptions.SectionName));
         services.Configure<ClinicalOptions>(configuration.GetSection(ClinicalOptions.SectionName));
-        services.Configure<DirectoryOptions>(configuration.GetSection(DirectoryOptions.SectionName));
+        var directorySection = configuration.GetSection(DirectoryOptions.SectionName);
+        services.Configure<DirectoryOptions>(directorySection);
+        var directoryOptions = directorySection.Get<DirectoryOptions>() ?? new DirectoryOptions();
         services.Configure<TenantDatabasesOptions>(configuration.GetSection(TenantDatabasesOptions.SectionName));
 
+        services.AddSingleton<PostgreSqlTlsTrustResolver>();
         services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
         services.AddSingleton<TenantDataSourcePool>();
         services.AddSingleton<ITenantBillingDbContextFactory, NpgsqlTenantBillingDbContextFactory>();
@@ -61,7 +67,32 @@ public static class DependencyInjection
         services.AddScoped<ITenantBillingAccessPort, LocalTenantBillingAccessAdapter>();
         services.AddScoped<IBillingAccessControlPort, LocalBillingAccessControlAdapter>();
         services.AddScoped<IClinicalEncounterGatewayPort, LocalClinicalEncounterGatewayAdapter>();
-        services.AddScoped<IBillingDirectoryPort, LocalBillingDirectoryAdapter>();
+
+        if (string.Equals(directoryOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        {
+            var serviceKey = directoryOptions.ResolveInternalServiceKey();
+            if (string.IsNullOrWhiteSpace(serviceKey) ||
+                Encoding.UTF8.GetByteCount(serviceKey) < 32)
+            {
+                throw new InvalidOperationException(
+                    "Directory:InternalServiceKey (o InternalServiceKeyFilePath) debe tener al menos 32 bytes UTF-8 cuando Directory:Mode=Grpc.");
+            }
+
+            services.AddSingleton(sp =>
+            {
+                var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("IdentityDirectoryGrpcChannel");
+                var channel = GrpcTlsChannelFactory.CreateChannel(
+                    directoryOptions.GrpcAddress,
+                    directoryOptions.ServerCaCertificatePath,
+                    logger);
+                return new IdentityDirectoryService.IdentityDirectoryServiceClient(channel);
+            });
+            services.AddScoped<IBillingDirectoryPort, GrpcBillingDirectoryAdapter>();
+        }
+        else
+        {
+            services.AddScoped<IBillingDirectoryPort, LocalBillingDirectoryAdapter>();
+        }
         services.AddScoped<BillingDbInitializer>();
 
         services.AddScoped<ListChargeSheetsUseCase>();
