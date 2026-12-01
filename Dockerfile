@@ -12,6 +12,7 @@ COPY tests/Saas.Billing.IntegrationTests/Saas.Billing.IntegrationTests.csproj te
 RUN dotnet restore Saas.Billing.slnx
 
 COPY src/ src/
+COPY protos/ protos/
 COPY tests/ tests/
 
 RUN dotnet build Saas.Billing.slnx -c Release --no-restore
