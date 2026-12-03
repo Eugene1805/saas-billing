@@ -272,6 +272,28 @@ internal sealed class InMemoryPaymentRepository : IPaymentRepository
         if (toExclusiveUtc is DateTimeOffset t) query = query.Where(p => p.PaidAtUtc < t);
         return Task.FromResult<IReadOnlyList<PatientPayment>>(query.ToList());
     }
+
+    public Task<IReadOnlyList<SpecialistMethodPaymentAggregate>> AggregateForMetricsAsync(
+        Guid tenantId,
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var query = Items.Where(p => p.TenantId == tenantId);
+        if (fromUtc is DateTimeOffset f) query = query.Where(p => p.PaidAtUtc >= f);
+        if (toExclusiveUtc is DateTimeOffset t) query = query.Where(p => p.PaidAtUtc < t);
+
+        IReadOnlyList<SpecialistMethodPaymentAggregate> result = query
+            .GroupBy(p => new { p.SpecialistId, p.Method })
+            .Select(g => new SpecialistMethodPaymentAggregate(
+                g.Key.SpecialistId,
+                g.Key.Method,
+                g.Count(),
+                g.Sum(p => p.AmountMxn)))
+            .ToList();
+
+        return Task.FromResult(result);
+    }
 }
 
 internal sealed class InMemoryCutRepository : ISpecialistCutRepository
@@ -312,6 +334,24 @@ internal sealed class InMemoryCutRepository : ISpecialistCutRepository
         SpecialistCutEvent historyEvent,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    public Task<IReadOnlyList<CutStatusAggregate>> AggregateByStatusAsync(
+        CutQueryFilter filter,
+        CancellationToken cancellationToken = default)
+    {
+        var query = Items.Where(c => c.TenantId == filter.TenantId);
+        if (filter.SpecialistId is Guid sid) query = query.Where(c => c.SpecialistId == sid);
+        if (filter.Status is SpecialistCutStatus st) query = query.Where(c => c.Status == st);
+        if (filter.FromDateGmt6 is DateOnly f) query = query.Where(c => c.PeriodEndGmt6 >= f);
+        if (filter.ToDateGmt6 is DateOnly t) query = query.Where(c => c.PeriodStartGmt6 <= t);
+
+        IReadOnlyList<CutStatusAggregate> result = query
+            .GroupBy(c => c.Status)
+            .Select(g => new CutStatusAggregate(g.Key, g.Count(), g.Sum(c => c.TotalMxn)))
+            .ToList();
+
+        return Task.FromResult(result);
+    }
 }
 
 internal sealed class InMemoryAdjustmentRepository : IBillingAdjustmentRepository

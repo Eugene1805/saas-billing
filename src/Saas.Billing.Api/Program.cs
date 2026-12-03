@@ -15,7 +15,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.ListenAnyIP(httpPort, listen => listen.Protocols = HttpProtocols.Http1);
 });
 
-builder.Services.AddBillingInfrastructure(builder.Configuration);
+builder.Services.AddBillingInfrastructure(builder.Configuration, builder.Environment.IsProduction());
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 

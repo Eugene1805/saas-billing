@@ -125,4 +125,48 @@ internal sealed class EfSpecialistCutRepository(TenantBillingDbContextAccessor c
             },
             cancellationToken);
     }
+
+    public Task<IReadOnlyList<CutStatusAggregate>> AggregateByStatusAsync(
+        CutQueryFilter filter,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync<IReadOnlyList<CutStatusAggregate>>(
+            contextAccessor,
+            filter.TenantId,
+            async dbContext =>
+            {
+                var query = dbContext.SpecialistCuts
+                    .AsNoTracking()
+                    .Where(c => c.TenantId == filter.TenantId);
+
+                if (filter.SpecialistId is Guid specialistId)
+                {
+                    query = query.Where(c => c.SpecialistId == specialistId);
+                }
+
+                if (filter.Status is SpecialistCutStatus status)
+                {
+                    query = query.Where(c => c.Status == status);
+                }
+
+                if (filter.FromDateGmt6 is DateOnly fromDate)
+                {
+                    query = query.Where(c => c.PeriodEndGmt6 >= fromDate);
+                }
+
+                if (filter.ToDateGmt6 is DateOnly toDate)
+                {
+                    query = query.Where(c => c.PeriodStartGmt6 <= toDate);
+                }
+
+                return await query
+                    .GroupBy(c => c.Status)
+                    .Select(g => new CutStatusAggregate(
+                        g.Key,
+                        g.Count(),
+                        g.Sum(c => c.TotalMxn)))
+                    .ToListAsync(cancellationToken);
+            },
+            cancellationToken);
+    }
 }

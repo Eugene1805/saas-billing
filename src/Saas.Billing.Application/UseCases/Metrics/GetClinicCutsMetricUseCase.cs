@@ -45,7 +45,7 @@ public sealed class GetClinicCutsMetricUseCase(
                     "Esta clínica no tiene Billing habilitado (CU-16 A2)."));
         }
 
-        var cuts = await cutRepository.ListAsync(
+        var aggregates = await cutRepository.AggregateByStatusAsync(
             new CutQueryFilter(
                 tenantCheck.Value.TenantId,
                 null,
@@ -54,17 +54,23 @@ public sealed class GetClinicCutsMetricUseCase(
                 toDate),
             cancellationToken);
 
-        var preparado = cuts.Count(c => c.Status == SpecialistCutStatus.PREPARADO);
-        var observado = cuts.Where(c => c.Status == SpecialistCutStatus.OBSERVADO).ToList();
-        var confirmado = cuts.Where(c => c.Status == SpecialistCutStatus.CONFIRMADO).ToList();
+        var preparado = aggregates.FirstOrDefault(a => a.Status == SpecialistCutStatus.PREPARADO);
+        var observado = aggregates.FirstOrDefault(a => a.Status == SpecialistCutStatus.OBSERVADO);
+        var confirmado = aggregates.FirstOrDefault(a => a.Status == SpecialistCutStatus.CONFIRMADO);
+
+        var preparadoCount = preparado?.Count ?? 0;
+        var observadoCount = observado?.Count ?? 0;
+        var confirmadoCount = confirmado?.Count ?? 0;
+        var totalCuts = preparadoCount + observadoCount + confirmadoCount;
 
         var data = new CutsStatusKpiData(
-            cuts.Count,
-            preparado,
-            observado.Count,
-            confirmado.Count,
-            MoneyHelper.RoundMxn(confirmado.Sum(c => c.TotalMxn)),
-            MoneyHelper.RoundMxn(observado.Sum(c => c.TotalMxn)));
+            totalCuts,
+            preparadoCount,
+            observadoCount,
+            confirmadoCount,
+            MoneyHelper.RoundMxn(confirmado?.TotalMxn ?? 0m),
+            MoneyHelper.RoundMxn(observado?.TotalMxn ?? 0m),
+            MoneyHelper.RoundMxn(preparado?.TotalMxn ?? 0m));
 
         return Result<KpiEnvelopeDto<CutsStatusKpiData>>.Success(
             new KpiEnvelopeDto<CutsStatusKpiData>(

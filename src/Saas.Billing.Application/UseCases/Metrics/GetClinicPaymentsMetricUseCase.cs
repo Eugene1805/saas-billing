@@ -48,41 +48,42 @@ public sealed class GetClinicPaymentsMetricUseCase(
         var fromUtc = fromDate is DateOnly fd ? Gmt6Clock.ToUtcDayBounds(fd, fd).StartUtc : (DateTimeOffset?)null;
         var toExclusiveUtc = toDate is DateOnly td ? Gmt6Clock.ToUtcDayBounds(td, td).EndExclusiveUtc : (DateTimeOffset?)null;
 
-        var payments = await paymentRepository.ListForMetricsAsync(
+        var aggregates = await paymentRepository.AggregateForMetricsAsync(
             tenantCheck.Value.TenantId,
             fromUtc,
             toExclusiveUtc,
             cancellationToken);
 
-        decimal efectivo = 0;
-        decimal tarjeta = 0;
-        decimal transferencia = 0;
-
-        foreach (var payment in payments)
-        {
-            switch (payment.Method)
+        var bySpecialist = aggregates
+            .GroupBy(a => a.SpecialistId)
+            .OrderBy(g => g.Key)
+            .Select(g =>
             {
-                case PaymentMethod.EFECTIVO:
-                    efectivo += payment.AmountMxn;
-                    break;
-                case PaymentMethod.TARJETA:
-                    tarjeta += payment.AmountMxn;
-                    break;
-                case PaymentMethod.TRANSFERENCIA:
-                    transferencia += payment.AmountMxn;
-                    break;
-            }
-        }
+                var specEfectivo = MoneyHelper.RoundMxn(g.Where(x => x.Method == PaymentMethod.EFECTIVO).Sum(x => x.TotalMxn));
+                var specTarjeta = MoneyHelper.RoundMxn(g.Where(x => x.Method == PaymentMethod.TARJETA).Sum(x => x.TotalMxn));
+                var specTransferencia = MoneyHelper.RoundMxn(g.Where(x => x.Method == PaymentMethod.TRANSFERENCIA).Sum(x => x.TotalMxn));
+                var specTotal = MoneyHelper.RoundMxn(specEfectivo + specTarjeta + specTransferencia);
+                var specCount = g.Sum(x => x.PaymentCount);
 
-        efectivo = MoneyHelper.RoundMxn(efectivo);
-        tarjeta = MoneyHelper.RoundMxn(tarjeta);
-        transferencia = MoneyHelper.RoundMxn(transferencia);
+                return new SpecialistPaymentMetricsDto(
+                    g.Key,
+                    specCount,
+                    specTotal,
+                    new PaymentMethodBreakdownDto(specEfectivo, specTarjeta, specTransferencia));
+            })
+            .ToList();
+
+        var efectivo = MoneyHelper.RoundMxn(bySpecialist.Sum(s => s.ByMethod.EFECTIVO));
+        var tarjeta = MoneyHelper.RoundMxn(bySpecialist.Sum(s => s.ByMethod.TARJETA));
+        var transferencia = MoneyHelper.RoundMxn(bySpecialist.Sum(s => s.ByMethod.TRANSFERENCIA));
         var totalMxn = MoneyHelper.RoundMxn(efectivo + tarjeta + transferencia);
+        var paymentCount = bySpecialist.Sum(s => s.PaymentCount);
 
         var data = new RecordedPaymentsKpiData(
             totalMxn,
-            payments.Count,
-            new PaymentMethodBreakdownDto(efectivo, tarjeta, transferencia));
+            paymentCount,
+            new PaymentMethodBreakdownDto(efectivo, tarjeta, transferencia),
+            bySpecialist);
 
         return Result<KpiEnvelopeDto<RecordedPaymentsKpiData>>.Success(
             new KpiEnvelopeDto<RecordedPaymentsKpiData>(

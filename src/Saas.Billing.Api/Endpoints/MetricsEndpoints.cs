@@ -37,7 +37,9 @@ internal static class MetricsEndpoints
             })
             .WithName("GetClinicPaymentsMetric")
             .WithSummary("Consultar KPI RECORDED_PAYMENTS en GMT-6 (CU-16)")
-            .WithDescription("Devuelve cobros por método para AdminClinica o NOT_APPLICABLE si la clínica no utiliza Billing.")
+            .WithDescription(
+                "Devuelve cobros por método (EFECTIVO, TARJETA, TRANSFERENCIA) y desglose histórico por especialista (bySpecialist) " +
+                "en MXN para AdminClinica, o NOT_APPLICABLE si la clínica no utiliza Billing.")
             .Produces<KpiEnvelopeDto<RecordedPaymentsKpiData>>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
@@ -69,7 +71,9 @@ internal static class MetricsEndpoints
             })
             .WithName("GetClinicCutsMetric")
             .WithSummary("Consultar KPI CUTS_STATUS en GMT-6 (CU-16)")
-            .WithDescription("Devuelve conteos e importes de cortes por estado para AdminClinica o NOT_APPLICABLE sin Billing.")
+            .WithDescription(
+                "Devuelve conteos e importes MXN de cortes por estado (PREPARADO, OBSERVADO, CONFIRMADO), incluyendo preparadoAmountMxn, " +
+                "filtrando por solapamiento del periodo de negocio del corte [periodStartGmt6, periodEndGmt6] para AdminClinica, o NOT_APPLICABLE sin Billing.")
             .Produces<KpiEnvelopeDto<CutsStatusKpiData>>(StatusCodes.Status200OK)
             .Produces<ProblemDetails>(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
