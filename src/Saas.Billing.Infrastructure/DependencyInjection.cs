@@ -17,6 +17,7 @@ using Saas.Billing.Infrastructure.Persistence.Tenancy;
 using Saas.Billing.Infrastructure.Platform;
 using Saas.Billing.Infrastructure.Security;
 using Saas.Contracts.IdentityDirectory.V1;
+using Saas.Contracts.PlatformIdentity.V1;
 
 namespace Saas.Billing.Infrastructure;
 
@@ -24,7 +25,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddBillingInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool isProduction = false)
     {
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
         if (!string.IsNullOrWhiteSpace(jwtSection["SigningKey"]))
@@ -44,6 +46,7 @@ public static class DependencyInjection
         var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
         services.AddSingleton(JwtPublicKeyMaterial.Create(jwtOptions));
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.SectionName));
+        var platformOptions = configuration.GetSection(PlatformOptions.SectionName).Get<PlatformOptions>() ?? new PlatformOptions();
         services.Configure<AccessControlOptions>(configuration.GetSection(AccessControlOptions.SectionName));
         services.Configure<ClinicalOptions>(configuration.GetSection(ClinicalOptions.SectionName));
         var directorySection = configuration.GetSection(DirectoryOptions.SectionName);
@@ -64,7 +67,37 @@ public static class DependencyInjection
         services.AddScoped<ISpecialistCutRepository, EfSpecialistCutRepository>();
         services.AddScoped<IBillingAdjustmentRepository, EfBillingAdjustmentRepository>();
 
-        services.AddScoped<ITenantBillingAccessPort, LocalTenantBillingAccessAdapter>();
+        if (isProduction && !string.Equals(platformOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "BI-D07-BILLING: En entorno Production, Platform:Mode debe ser 'Grpc' (prohibido fallback a catálogo local).");
+        }
+
+        if (string.Equals(platformOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        {
+            var platformKey = platformOptions.ResolveInternalServiceKey();
+            if (string.IsNullOrWhiteSpace(platformKey) ||
+                Encoding.UTF8.GetByteCount(platformKey) < 32)
+            {
+                throw new InvalidOperationException(
+                    "Platform:InternalServiceKey (o InternalServiceKeyFilePath) debe tener al menos 32 bytes UTF-8 cuando Platform:Mode=Grpc.");
+            }
+
+            services.AddSingleton(sp =>
+            {
+                var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("PlatformTenantAccessGrpcChannel");
+                var channel = GrpcTlsChannelFactory.CreateChannel(
+                    platformOptions.GrpcAddress,
+                    platformOptions.ServerCaCertificatePath,
+                    logger);
+                return new TenantAccessService.TenantAccessServiceClient(channel);
+            });
+            services.AddScoped<ITenantBillingAccessPort, GrpcTenantBillingAccessAdapter>();
+        }
+        else
+        {
+            services.AddScoped<ITenantBillingAccessPort, LocalTenantBillingAccessAdapter>();
+        }
         services.AddScoped<IBillingAccessControlPort, LocalBillingAccessControlAdapter>();
         services.AddScoped<IClinicalEncounterGatewayPort, LocalClinicalEncounterGatewayAdapter>();
 

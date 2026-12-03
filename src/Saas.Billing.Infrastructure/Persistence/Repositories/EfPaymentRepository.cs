@@ -216,4 +216,43 @@ internal sealed class EfPaymentRepository(TenantBillingDbContextAccessor context
             },
             cancellationToken);
     }
+
+    public Task<IReadOnlyList<SpecialistMethodPaymentAggregate>> AggregateForMetricsAsync(
+        Guid tenantId,
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return TenantPersistenceHelper.ExecuteAsync<IReadOnlyList<SpecialistMethodPaymentAggregate>>(
+            contextAccessor,
+            tenantId,
+            async dbContext =>
+            {
+                var query = dbContext.PatientPayments
+                    .AsNoTracking()
+                    .Where(p => p.TenantId == tenantId);
+
+                if (fromUtc is DateTimeOffset f)
+                {
+                    var normalized = f.ToUniversalTime();
+                    query = query.Where(p => p.PaidAtUtc >= normalized);
+                }
+
+                if (toExclusiveUtc is DateTimeOffset t)
+                {
+                    var normalized = t.ToUniversalTime();
+                    query = query.Where(p => p.PaidAtUtc < normalized);
+                }
+
+                return await query
+                    .GroupBy(p => new { p.SpecialistId, p.Method })
+                    .Select(g => new SpecialistMethodPaymentAggregate(
+                        g.Key.SpecialistId,
+                        g.Key.Method,
+                        g.Count(),
+                        g.Sum(p => p.AmountMxn)))
+                    .ToListAsync(cancellationToken);
+            },
+            cancellationToken);
+    }
 }

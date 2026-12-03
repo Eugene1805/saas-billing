@@ -10,6 +10,11 @@ public sealed record CutQueryFilter(
     DateOnly? FromDateGmt6,
     DateOnly? ToDateGmt6);
 
+public sealed record CutStatusAggregate(
+    SpecialistCutStatus Status,
+    int Count,
+    decimal TotalMxn);
+
 public interface ISpecialistCutRepository
 {
     Task<SpecialistCut?> GetByIdAsync(
@@ -34,5 +39,9 @@ public interface ISpecialistCutRepository
     Task UpdateWithEventAsync(
         SpecialistCut cut,
         SpecialistCutEvent historyEvent,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<CutStatusAggregate>> AggregateByStatusAsync(
+        CutQueryFilter filter,
         CancellationToken cancellationToken = default);
 }

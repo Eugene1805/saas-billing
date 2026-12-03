@@ -13,6 +13,12 @@ public sealed record PaymentQueryFilter(
     DateTimeOffset? ToExclusiveUtc,
     IReadOnlySet<Guid>? RestrictToPatientIds);
 
+public sealed record SpecialistMethodPaymentAggregate(
+    Guid SpecialistId,
+    PaymentMethod Method,
+    int PaymentCount,
+    decimal TotalMxn);
+
 public enum PaymentWriteOutcome
 {
     Succeeded = 0,
@@ -52,6 +58,12 @@ public interface IPaymentRepository
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<PatientPayment>> ListForMetricsAsync(
+        Guid tenantId,
+        DateTimeOffset? fromUtc,
+        DateTimeOffset? toExclusiveUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<SpecialistMethodPaymentAggregate>> AggregateForMetricsAsync(
         Guid tenantId,
         DateTimeOffset? fromUtc,
         DateTimeOffset? toExclusiveUtc,

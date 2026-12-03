@@ -12,7 +12,27 @@ public sealed class PlatformOptions
 
     public string Mode { get; init; } = "Local";
     public bool SimulateUnavailable { get; init; }
+    public string GrpcAddress { get; init; } = string.Empty;
+    public string? ServerCaCertificatePath { get; init; }
+    public string? InternalServiceKey { get; init; }
+    public string? InternalServiceKeyFilePath { get; init; }
+    public int TimeoutSeconds { get; init; } = 5;
     public List<PlatformTenantSeedEntry> Tenants { get; init; } = [];
+
+    public string? ResolveInternalServiceKey()
+    {
+        if (!string.IsNullOrWhiteSpace(InternalServiceKey))
+        {
+            return InternalServiceKey.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(InternalServiceKeyFilePath))
+        {
+            return File.ReadAllText(InternalServiceKeyFilePath.Trim()).Trim();
+        }
+
+        return null;
+    }
 }
 
 public sealed class PlatformTenantSeedEntry

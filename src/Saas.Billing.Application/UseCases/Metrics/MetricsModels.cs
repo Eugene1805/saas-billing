@@ -17,10 +17,17 @@ public sealed record PaymentMethodBreakdownDto(
     decimal TARJETA,
     decimal TRANSFERENCIA);
 
+public sealed record SpecialistPaymentMetricsDto(
+    Guid SpecialistId,
+    int PaymentCount,
+    decimal TotalMxn,
+    PaymentMethodBreakdownDto ByMethod);
+
 public sealed record RecordedPaymentsKpiData(
     decimal TotalMxn,
     int PaymentCount,
-    PaymentMethodBreakdownDto ByMethod);
+    PaymentMethodBreakdownDto ByMethod,
+    IReadOnlyList<SpecialistPaymentMetricsDto> BySpecialist);
 
 public sealed record CutsStatusKpiData(
     int TotalCuts,
@@ -28,7 +35,8 @@ public sealed record CutsStatusKpiData(
     int ObservadoCount,
     int ConfirmadoCount,
     decimal ConfirmedAmountMxn,
-    decimal ObservedAmountMxn);
+    decimal ObservedAmountMxn,
+    decimal PreparadoAmountMxn);
 
 internal static class MetricsGuardHelper
 {
