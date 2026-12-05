@@ -2,20 +2,42 @@ using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Saas.Billing.Api.Endpoints;
+using Saas.Billing.Api.Grpc;
 using Saas.Billing.Api.OpenApi;
 using Saas.Billing.Infrastructure;
 using Saas.Billing.Infrastructure.Persistence;
 using Saas.Billing.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
+var requireIntegrated = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
 
 var httpPort = builder.Configuration.GetValue("Ports:Http", 8080);
+var internalGrpcOptions = InternalGrpcOptions.FromConfiguration(builder.Configuration);
+var grpcMaterial = internalGrpcOptions.ValidateAndLoadMaterial(httpPort, TimeProvider.System);
+
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.ListenAnyIP(httpPort, listen => listen.Protocols = HttpProtocols.Http1);
+
+    if (grpcMaterial is not null)
+    {
+        options.Listen(grpcMaterial.BindAddress, grpcMaterial.Port, listen =>
+        {
+            listen.Protocols = HttpProtocols.Http2;
+            listen.UseHttps(grpcMaterial.ServerCertificate);
+        });
+    }
 });
 
-builder.Services.AddBillingInfrastructure(builder.Configuration, builder.Environment.IsProduction());
+if (grpcMaterial is not null)
+{
+    builder.Services.AddSingleton(internalGrpcOptions);
+    builder.Services.AddSingleton(grpcMaterial);
+    builder.Services.AddSingleton(sp => new InternalGrpcConsumerAuthenticator(grpcMaterial.ConsumerFingerprints));
+    builder.Services.AddGrpc();
+}
+
+builder.Services.AddBillingInfrastructure(builder.Configuration, requireIntegrated);
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
@@ -50,9 +72,24 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddBillingOpenApi();
 
-var app = builder.Build();
+WebApplication app;
+try
+{
+    app = builder.Build();
+}
+catch
+{
+    grpcMaterial?.Dispose();
+    throw;
+}
 
-await InitializeDatabaseWithRetryAsync(app.Services, app.Environment.IsProduction(), app.Logger);
+if (grpcMaterial is not null)
+{
+    app.Lifetime.ApplicationStopped.Register(grpcMaterial.Dispose);
+    app.MapGrpcService<TenantPreparationGrpcService>().AllowAnonymous().RequireHost($"*:{grpcMaterial.Port}");
+}
+
+await InitializeDatabaseWithRetryAsync(app.Services, requireIntegrated, app.Logger);
 
 app.UseExceptionHandler();
 app.UseCors("VitalFrontend");

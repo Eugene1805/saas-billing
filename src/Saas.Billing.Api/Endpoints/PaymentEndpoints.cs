@@ -10,7 +10,8 @@ internal static class PaymentEndpoints
     {
         var group = endpoints.MapGroup("/v1/payments")
             .WithTags("Payments")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>();
 
         group.MapGet("/", async (
                 ClaimsPrincipal user,

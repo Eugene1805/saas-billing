@@ -13,7 +13,8 @@ internal static class ChargeSheetEndpoints
     {
         var group = endpoints.MapGroup("/v1")
             .WithTags("ChargeSheets")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>();
 
         group.MapGet("/charge-sheets", async (
                 ClaimsPrincipal user,

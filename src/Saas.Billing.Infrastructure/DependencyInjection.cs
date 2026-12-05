@@ -16,6 +16,7 @@ using Saas.Billing.Infrastructure.Persistence.Repositories;
 using Saas.Billing.Infrastructure.Persistence.Tenancy;
 using Saas.Billing.Infrastructure.Platform;
 using Saas.Billing.Infrastructure.Security;
+using Saas.Contracts.ClinicalAccess.V1;
 using Saas.Contracts.IdentityDirectory.V1;
 using Saas.Contracts.PlatformIdentity.V1;
 
@@ -52,7 +53,17 @@ public static class DependencyInjection
         var directorySection = configuration.GetSection(DirectoryOptions.SectionName);
         services.Configure<DirectoryOptions>(directorySection);
         var directoryOptions = directorySection.Get<DirectoryOptions>() ?? new DirectoryOptions();
-        services.Configure<TenantDatabasesOptions>(configuration.GetSection(TenantDatabasesOptions.SectionName));
+        var databasesSection = configuration.GetSection(TenantDatabasesOptions.SectionName);
+        services.Configure<TenantDatabasesOptions>(databasesSection);
+        if (isProduction)
+        {
+            services.AddOptions<TenantDatabasesOptions>()
+                .Validate(options => options.RequireVerifyFull && options.EnforceDestinationPolicy &&
+                    options.ExpectedDatabaseName == TenantDatabasesOptions.DefaultDatabaseName &&
+                    options.ExpectedUsername == TenantDatabasesOptions.DefaultUsername,
+                    "Production requires VerifyFull and the service-private PostgreSQL destination.")
+                .ValidateOnStart();
+        }
 
         services.AddSingleton<PostgreSqlTlsTrustResolver>();
         services.AddSingleton<ITenantConnectionResolver, TenantConnectionResolver>();
@@ -98,10 +109,19 @@ public static class DependencyInjection
         {
             services.AddScoped<ITenantBillingAccessPort, LocalTenantBillingAccessAdapter>();
         }
-        services.AddScoped<IBillingAccessControlPort, LocalBillingAccessControlAdapter>();
-        services.AddScoped<IClinicalEncounterGatewayPort, LocalClinicalEncounterGatewayAdapter>();
+        if (InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.IsIntegrated(configuration, "AccessControl", isProduction))
+        {
+            InternalGrpcClient<ClinicalAccessService.ClinicalAccessServiceClient>.Register(services, configuration, "AccessControl");
+            services.AddScoped<IBillingAccessControlPort, GrpcBillingAccessControlAdapter>();
+            services.AddScoped<IClinicalEncounterGatewayPort, GrpcClinicalEncounterGatewayAdapter>();
+        }
+        else
+        {
+            services.AddScoped<IBillingAccessControlPort, LocalBillingAccessControlAdapter>();
+            services.AddScoped<IClinicalEncounterGatewayPort, LocalClinicalEncounterGatewayAdapter>();
+        }
 
-        if (string.Equals(directoryOptions.Mode, "Grpc", StringComparison.OrdinalIgnoreCase))
+        if (InternalGrpcClient<IdentityDirectoryService.IdentityDirectoryServiceClient>.IsIntegrated(configuration, "Directory", isProduction))
         {
             var serviceKey = directoryOptions.ResolveInternalServiceKey();
             if (string.IsNullOrWhiteSpace(serviceKey) ||

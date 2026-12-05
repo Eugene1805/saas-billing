@@ -10,7 +10,8 @@ internal static class CutEndpoints
     {
         var group = endpoints.MapGroup("/v1/cuts")
             .WithTags("Cuts")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>();
 
         group.MapGet("/", async (
                 ClaimsPrincipal user,

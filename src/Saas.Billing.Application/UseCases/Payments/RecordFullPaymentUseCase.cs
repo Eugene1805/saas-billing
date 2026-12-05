@@ -89,8 +89,17 @@ public sealed class RecordFullPaymentUseCase(
                 404);
         }
 
+        var encounter = encounterLookup.Encounter;
+        if (encounter.TenantId != tenantId || encounter.EncounterId != sheet.EncounterId ||
+            encounter.PatientId != sheet.PatientId || encounter.RecordId != sheet.RecordId ||
+            encounter.SpecialistId != sheet.SpecialistId)
+        {
+            return Result<PatientPaymentDto>.Failure(
+                "ENCOUNTER_BINDING_MISMATCH", "La atención no coincide con la referencia registrada en la hoja de cargos.", 409);
+        }
+
         var validation = BillingPolicy.ValidateFullPayment(
-            encounterLookup.Encounter,
+            encounter,
             sheet,
             command.AmountMxn,
             method);

@@ -10,7 +10,8 @@ internal static class AdjustmentEndpoints
     {
         var group = endpoints.MapGroup("/v1/adjustments")
             .WithTags("Adjustments")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>();
 
         group.MapGet("/", async (
                 ClaimsPrincipal user,
