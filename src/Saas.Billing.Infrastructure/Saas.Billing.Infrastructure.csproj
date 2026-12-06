@@ -34,4 +34,8 @@
     <Protobuf Include="..\..\protos\identity_directory\v1\identity_directory.proto" GrpcServices="Both" />
     <Protobuf Include="..\..\protos\platform_identity\v1\platform_identity.proto" GrpcServices="Client" />
   </ItemGroup>
+  <ItemGroup>
+    <Protobuf Include="../../protos/clinical_access/v1/clinical_access.proto" GrpcServices="Client" />
+    <Protobuf Include="../../protos/clinical_encounter/v1/clinical_encounter.proto" GrpcServices="Client" />
+  </ItemGroup>
 </Project>

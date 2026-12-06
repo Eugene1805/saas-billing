@@ -58,6 +58,14 @@ public sealed class ListChargeSheetsUseCase(
                 tenantId,
                 actor.Role,
                 cancellationToken);
+            if (scope.IsDenied || scope.IsLimitExceeded)
+            {
+                return Result<ChargeSheetListResponse>.Failure(
+                    scope.IsDenied ? "FORBIDDEN_CLINICAL_ACCESS" : "CLINICAL_SCOPE_LIMIT_EXCEEDED",
+                    "No se puede aplicar el ámbito clínico solicitado.",
+                    scope.IsDenied ? 403 : 429);
+            }
+
             if (scope.DependencyUnavailable)
             {
                 return Result<ChargeSheetListResponse>.Failure(

@@ -97,6 +97,13 @@ public sealed class UpsertChargeSheetUseCase(
             includeDetails: true,
             cancellationToken);
 
+        if (existing is not null && (existing.PatientId != encounter.PatientId ||
+            existing.RecordId != encounter.RecordId || existing.SpecialistId != encounter.SpecialistId))
+        {
+            return Result<ChargeSheetDto>.Failure(
+                "ENCOUNTER_BINDING_MISMATCH", "La atención no coincide con la referencia registrada en la hoja de cargos.", 409);
+        }
+
         var editCheck = BillingPolicy.ValidateChargeSheetCanBeEdited(existing);
         if (!editCheck.IsSuccess)
         {

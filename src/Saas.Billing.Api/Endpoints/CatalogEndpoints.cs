@@ -38,6 +38,7 @@ internal static class CatalogEndpoints
             .WithName("ListBillableConcepts")
             .WithSummary("Catálogo base de conceptos cobrables (MXN)")
             .RequireAuthorization()
+            .AddEndpointFilter<ClinicActorAuthorityFilter>()
             .Produces<BillableConceptCatalogResponse>(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status401Unauthorized);
     }
